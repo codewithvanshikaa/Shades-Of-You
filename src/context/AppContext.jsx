@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import useFetch from '../hooks/useFetch'
 
 const Ctx = createContext()
@@ -9,9 +9,8 @@ const load = (key, fallback) => {
 }
 
 export function AppProvider({ children }) {
-  // product catalogue is fetched once (public/products.json) and shared with every page + the Sage chatbot
   const { data, loading, error, retry } = useFetch('/products.json')
-  const products = data || []
+  const products = useMemo(() => data || [], [data])
 
   const [cart, setCart] = useState(() => load('sy_cart', []))
   const [user, setUser] = useState(() => load('sy_user', null))
@@ -37,29 +36,31 @@ export function AppProvider({ children }) {
     toast(`${p.name} added to bag`)
   }, [toast])
 
-  const changeQty = (id, d) =>
-    setCart((c) => c.map((i) => (i.id === id ? { ...i, qty: i.qty + d } : i)).filter((i) => i.qty > 0))
-  const removeItem = (id) => setCart((c) => c.filter((i) => i.id !== id))
-  const clearCart = () => setCart([])
+  const changeQty = useCallback((id, d) =>
+    setCart((c) => c.map((i) => (i.id === id ? { ...i, qty: i.qty + d } : i)).filter((i) => i.qty > 0)), [])
+  const removeItem = useCallback((id) => setCart((c) => c.filter((i) => i.id !== id)), [])
+  const clearCart = useCallback(() => setCart([]), [])
 
-  const login = (u) => { setUser(u); toast(`Welcome, ${u.name}`) }
-  const logout = () => { setUser(null); toast('Logged out') }
+  const login = useCallback((u) => { setUser(u); toast(`Welcome, ${u.name}`) }, [toast])
+  const logout = useCallback(() => { setUser(null); toast('Logged out') }, [toast])
 
-  // bookings: create / update / delete
-  const addBooking = (b) => setBookings((list) => [b, ...list])
-  const updateBooking = (id, changes) => setBookings((list) => list.map((b) => (b.id === id ? { ...b, ...changes } : b)))
-  const deleteBooking = (id) => setBookings((list) => list.filter((b) => b.id !== id))
+  const addBooking = useCallback((b) => setBookings((list) => [b, ...list]), [])
+  const updateBooking = useCallback((id, changes) =>
+    setBookings((list) => list.map((b) => (b.id === id ? { ...b, ...changes } : b))), [])
+  const deleteBooking = useCallback((id) => setBookings((list) => list.filter((b) => b.id !== id)), [])
 
-  const cartCount = cart.reduce((s, i) => s + i.qty, 0)
-  const cartTotal = cart.reduce((s, i) => s + i.qty * i.price, 0)
+  const cartCount = useMemo(() => cart.reduce((s, i) => s + i.qty, 0), [cart])
+  const cartTotal = useMemo(() => cart.reduce((s, i) => s + i.qty * i.price, 0), [cart])
 
-  return (
-    <Ctx.Provider value={{
-      products, loading, error, retry,
-      cart, cartCount, cartTotal, addToCart, changeQty, removeItem, clearCart,
-      user, login, logout, bookings, addBooking, updateBooking, deleteBooking, toast, toasts,
-    }}>
-      {children}
-    </Ctx.Provider>
-  )
+  const value = useMemo(() => ({
+    products, loading, error, retry,
+    cart, cartCount, cartTotal, addToCart, changeQty, removeItem, clearCart,
+    user, login, logout, bookings, addBooking, updateBooking, deleteBooking, toast, toasts,
+  }), [
+    products, loading, error, retry, cart, cartCount, cartTotal,
+    addToCart, changeQty, removeItem, clearCart, user, login, logout,
+    bookings, addBooking, updateBooking, deleteBooking, toast, toasts,
+  ])
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>
 }
